@@ -1,0 +1,52 @@
+package handler
+
+import (
+	"encoding/json"
+	"net/http"
+
+	"github.com/google/uuid"
+	"github.com/souls-syntax/Chirpy/internal/auth"
+	"github.com/souls-syntax/Chirpy/internal/utils"
+)
+
+func (cfg *ApiConfig) PolkaWebhook(w http.ResponseWriter, r *http.Request) {
+	type Polka struct {
+		Event string `json:"event"`
+		Data  struct {
+			UserId uuid.UUID `json:"user_id"`
+		} `json:"data"`
+	}
+
+	var polka Polka
+
+	dec := json.NewDecoder(r.Body)
+	if err := dec.Decode(&polka); err != nil {
+		utils.RespondWithError(w, 401, "Not Correct query")
+		return
+	}
+	defer r.Body.Close()
+
+	apikey, err := auth.GetApiKey(r.Header)
+	if err != nil {
+		utils.RespondWithError(w, 401, "Aap rand ho")
+		return
+	}
+
+	if apikey != cfg.API {
+		utils.RespondWithError(w, 401, "Invalid API KEY")
+		return
+	}
+
+	if polka.Event != "user.upgraded" {
+		w.WriteHeader(204)
+		return
+	}
+
+	err = cfg.DB.UpgradeMemberShipToRed(r.Context(), polka.Data.UserId)
+	if err != nil {
+		w.WriteHeader(404)
+		return
+	}
+	w.WriteHeader(204)
+
+}
